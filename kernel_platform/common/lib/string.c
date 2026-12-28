@@ -522,10 +522,23 @@ EXPORT_SYMBOL(strsep);
  */
 void *memset(void *s, int c, size_t count)
 {
-	char *xs = s;
+	u8 *d = s;
 
+	if (count >= 2 * sizeof(unsigned long)) {
+		unsigned long word = REPEAT_BYTE((u8)c);
+
+		while (!IS_ALIGNED((unsigned long)d, sizeof(word))) {
+			*d++ = c;
+			count--;
+		}
+		while (count >= sizeof(word)) {
+			*(unsigned long *)d = word;
+			d += sizeof(word);
+			count -= sizeof(word);
+		}
+	}
 	while (count--)
-		*xs++ = c;
+		*d++ = c;
 	return s;
 }
 EXPORT_SYMBOL(memset);
@@ -609,11 +622,23 @@ EXPORT_SYMBOL(memset64);
  */
 void *memcpy(void *dest, const void *src, size_t count)
 {
-	char *tmp = dest;
-	const char *s = src;
+	u8 *d = dest;
+	const u8 *s = src;
 
+	if (count >= 2 * sizeof(unsigned long)) {
+		while (!IS_ALIGNED((unsigned long)d, sizeof(unsigned long))) {
+			*d++ = *s++;
+			count--;
+		}
+		while (count >= sizeof(unsigned long)) {
+			*(unsigned long *)d = get_unaligned((const unsigned long *)s);
+			d += sizeof(unsigned long);
+			s += sizeof(unsigned long);
+			count -= sizeof(unsigned long);
+		}
+	}
 	while (count--)
-		*tmp++ = *s++;
+		*d++ = *s++;
 	return dest;
 }
 EXPORT_SYMBOL(memcpy);
@@ -633,7 +658,12 @@ void *memmove(void *dest, const void *src, size_t count)
 	char *tmp;
 	const char *s;
 
-	if (dest <= src) {
+	if (dest == src)
+		return dest;
+	if (dest + count <= src || src + count <= dest)
+		return memcpy(dest, src, count);
+
+	if (dest < src) {
 		tmp = dest;
 		s = src;
 		while (count--)

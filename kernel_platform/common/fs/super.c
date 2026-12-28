@@ -1241,6 +1241,17 @@ void free_anon_bdev(dev_t dev)
 }
 EXPORT_SYMBOL(free_anon_bdev);
 
+/* Keeps the boot-time numbering of every other pseudo filesystem stock. */
+static int get_anon_bdev_high(dev_t *p)
+{
+	int dev = ida_alloc_range(&unnamed_dev_ida, 2048, 4095, GFP_ATOMIC);
+
+	if (dev < 0)
+		return get_anon_bdev(p);
+	*p = MKDEV(0, dev);
+	return 0;
+}
+
 int set_anon_super(struct super_block *s, void *data)
 {
 	return get_anon_bdev(&s->s_dev);
@@ -1266,6 +1277,9 @@ EXPORT_SYMBOL(kill_litter_super);
 
 int set_anon_super_fc(struct super_block *sb, struct fs_context *fc)
 {
+	/* s_type is not set yet here, fc->fs_type is */
+	if (fc->fs_type->fs_flags & FS_ANON_DEV_HIGH)
+		return get_anon_bdev_high(&sb->s_dev);
 	return set_anon_super(sb, NULL);
 }
 EXPORT_SYMBOL(set_anon_super_fc);
