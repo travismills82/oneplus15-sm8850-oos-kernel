@@ -8,9 +8,15 @@ Kernel releases are firmware-specific. Never cross-flash a boot image merely
 because it targets the same phone family; each OxygenOS build has its own
 kernel, module, FBE/user0, and boot-container contract.
 
-## Latest release: Linux 6.12.117 (boot.img only)
+## Current source
 
-Main includes the Linux stable .116 to .117 interval: 1,525 individual imports,
+The ARM64 GKI source no longer includes KernelSU or SUSFS. The release notes
+below describe previously built images. Their device test results apply only
+to those images.
+
+## Previous release: Linux 6.12.117 (boot.img only)
+
+This release includes the Linux stable .116 to .117 interval: 1,525 individual imports,
 ten already-present equivalents and one coherent infrared prerequisite, with
 seven separate ColorOS KABI preservation commits. Upstream authorship and
 commit order remain reviewable; no squash, CRC forcing or security-check bypass.
