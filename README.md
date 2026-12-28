@@ -56,3 +56,23 @@ available as a firmware-matched rollback. No image was rebuilt for publication.
 
 No generated output, private key, device backup, or proprietary firmware
 payload belongs in source control.
+
+## GitHub Actions
+
+Open **Actions**, select a workflow and choose **Run workflow** on the desired
+branch. Both workflows use the commits under `kernel_platform/prebuilts/` in
+`oneplus_15.xml` and share a cache keyed by the manifest and download script.
+A cache miss fetches the pinned commits directly from AOSP and CodeLinaro.
+
+- **Download OnePlus 15 prebuilts** warms the cache and publishes
+  `oneplus15-prebuilts` for three days (about 6.5 GB compressed, 19 GiB
+  extracted). After unzipping the artifact, run
+  `sha256sum -c SHA256SUMS` and extract the `.tar.zst` at the repository root
+  with `tar --zstd -xf oneplus15-prebuilts.tar.zst` to preserve symlinks and modes.
+- **Build OnePlus 15 kernel** runs independently. It builds the selected
+  branch's `//common:kernel_aarch64` with Kleaf's default DDK headers.
+  This GKI build does not require the external Oplus device tree or
+  produce vendor modules. The workflow publishes `Image`,
+  `Image.gz`, `Image.lz4`, `System.map`, `Module.symvers` and `SHA256SUMS`
+  for 14 days. These are raw build outputs. Creating a flashable `boot.img`
+  requires a matching firmware container and separate device validation.

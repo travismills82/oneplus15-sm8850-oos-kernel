@@ -1,0 +1,36 @@
+name: Download OnePlus 15 prebuilts
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  download:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/actions/prebuilts
+
+      - uses: ./.github/actions/prebuilts
+
+      - name: Archive tools with executable bits and relative symlinks
+        run: |
+          tar --zstd -cf oneplus15-prebuilts.tar.zst \
+            oneplus_15.xml kernel_platform/prebuilts \
+            kernel_platform/build/prebuilts kernel_platform/build/build-tools/sysroot
+          sha256sum oneplus15-prebuilts.tar.zst > SHA256SUMS
+
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: oneplus15-prebuilts
+          path: |
+            oneplus15-prebuilts.tar.zst
+            SHA256SUMS
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 3
