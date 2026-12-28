@@ -1,0 +1,42 @@
+name: Build OnePlus 15 kernel
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/prebuilts
+
+      - name: Build ARM64 GKI with Kleaf
+        working-directory: kernel_platform
+        run: |
+          tools/bazel --batch build --jobs="$(nproc)" --config=local --kbuild_symtypes \
+            --show_progress_rate_limit=15 //common:kernel_aarch64
+
+      - name: Collect kernel images and checksums
+        run: |
+          out=kernel_platform/bazel-bin/common/kernel_aarch64
+          mkdir dist
+          for file in Image Image.gz Image.lz4 System.map Module.symvers; do
+            test -s "$out/$file"
+            cp "$out/$file" dist/
+          done
+          cd dist
+          sha256sum * > SHA256SUMS
+
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: oneplus15-kernel-${{ github.sha }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
