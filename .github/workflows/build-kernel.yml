@@ -20,6 +20,13 @@ jobs:
       - name: Build ARM64 GKI with Kleaf
         working-directory: kernel_platform
         run: |
+          # Keep the shared cache complete. Reclaim space only on this build runner.
+          source common/build.config.constants
+          test -x "prebuilts/clang/host/linux-x86/clang-$CLANG_VERSION/bin/clang"
+          test -x "prebuilts/rust/linux-x86/$RUSTC_VERSION/bin/rustc"
+          find prebuilts/rust/linux-x86 -mindepth 1 -maxdepth 1 -type d \
+            ! -name "$RUSTC_VERSION" -exec rm -rf -- {} +
+          df -h .
           tools/bazel --batch build --jobs="$(nproc)" --config=local --kbuild_symtypes \
             --show_progress_rate_limit=15 //common:kernel_aarch64
 
