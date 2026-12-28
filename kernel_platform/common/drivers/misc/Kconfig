@@ -525,7 +525,6 @@ config OPEN_DICE
 
 config NTSYNC
 	tristate "NT synchronization primitive emulation"
-	depends on BROKEN
 	help
 	  This module provides kernel support for emulation of Windows NT
 	  synchronization primitives. It is not a hardware driver.
@@ -627,6 +626,17 @@ config PKVM_SMC_FILTER
 
 	  Say N here unless you know what you are doing.
 
+config OPLUS_SDP_900MA
+	bool "Allow 900 mA input current on OPLUS USB data ports"
+	depends on OF
+	help
+	  Set the SDP limit to 900 mA in the live device tree before the
+	  OPLUS V1 and V2 chargers probe. This exceeds the USB 2.0 limit
+	  of 500 mA. Only use this with a suitable port and cable.
+
+	  Read /proc/sdp900ma for status. Pass oplus_sdp_900ma=0 at boot
+	  to leave the device tree unchanged.
+
 source "drivers/misc/c2port/Kconfig"
 source "drivers/misc/eeprom/Kconfig"
 source "drivers/misc/cb710/Kconfig"
@@ -646,3 +656,5 @@ source "drivers/misc/pvpanic/Kconfig"
 source "drivers/misc/mchp_pci1xxxx/Kconfig"
 source "drivers/misc/keba/Kconfig"
 endmenu
+
+source "drivers/misc/usbadb_gate/Kconfig"
