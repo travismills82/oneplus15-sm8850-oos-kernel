@@ -794,7 +794,8 @@ static ssize_t devkmsg_write(struct kiocb *iocb, struct iov_iter *from)
 		}
 	}
 
-	devkmsg_emit(facility, level, "%s", line);
+	if (!strstr(line, "healthd") && !strstr(line, "logd") && !strstr(line, "dashd"))
+		devkmsg_emit(facility, level, "%s", line);
 	kfree(buf);
 	return ret;
 }

@@ -58,6 +58,7 @@
 #include <linux/cfi.h>
 #include <linux/codetag.h>
 #include <linux/debugfs.h>
+#include <linux/bootconfig.h>
 #include <linux/execmem.h>
 #include <uapi/linux/module.h>
 #include "internal.h"
@@ -2819,24 +2820,78 @@ int __weak module_frob_arch_sections(Elf_Ehdr *hdr,
 	return 0;
 }
 
-/* module_blacklist is a comma-separated list of module names */
-static char *module_blacklist;
-static bool blacklisted(const char *module_name)
+/* Match whole names in the command line and vendor lists alike. */
+static bool module_in_list(const char *list, const char *name)
 {
-	const char *p;
-	size_t len;
+	size_t n = strlen(name);
 
-	if (!module_blacklist)
-		return false;
+	while (list && *list) {
+		size_t len = strcspn(list, ",");
 
-	for (p = module_blacklist; *p; p += len) {
-		len = strcspn(p, ",");
-		if (strlen(module_name) == len && !memcmp(module_name, p, len))
+		if (n == len && !memcmp(name, list, len))
 			return true;
-		if (p[len] == ',')
-			len++;
+		list += len;
+		if (*list)
+			list++;
 	}
 	return false;
+}
+
+static const char *vendor_module_blacklist __ro_after_init;
+
+#ifdef CONFIG_DEBLOAT_VENDOR_MODULES
+/* Recovery and other special boots must retain their vendor drivers. */
+static bool __init standard_mode(const char *mode)
+{
+	return !strcmp(mode, "normal") || !strcmp(mode, "reboot");
+}
+
+static int __init init_vendor_module_blacklist(void)
+{
+	const char *android = NULL, *oplus = NULL, *force = NULL;
+	char *cmdline, *arg, *key, *val;
+
+	if (!CONFIG_DEBLOAT_VENDOR_MODULES[0])
+		return 0;
+
+#ifdef CONFIG_BOOT_CONFIG
+	android = xbc_find_value("androidboot.mode", NULL);
+	oplus = xbc_find_value("oplusboot.mode", NULL);
+	force = xbc_find_value("androidboot.force_normal_boot", NULL);
+#endif
+	/* Prefer bootconfig and ignore arguments intended for init. */
+	cmdline = kstrdup(saved_command_line, GFP_KERNEL);
+	if (!cmdline)
+		return -ENOMEM;
+	arg = skip_spaces(cmdline);
+	while (*arg) {
+		arg = next_arg(arg, &key, &val);
+		if (!strcmp(key, "--"))
+			break;
+		if (!android && !strcmp(key, "androidboot.mode"))
+			android = val;
+		if (!oplus && !strcmp(key, "oplusboot.mode"))
+			oplus = val;
+		if (!force && !strcmp(key, "androidboot.force_normal_boot"))
+			force = val;
+	}
+
+	/* An explicit special boot mode takes priority over force_normal_boot. */
+	if ((!android || standard_mode(android)) && (!oplus || standard_mode(oplus)) &&
+	    (android || oplus || (force && !strcmp(force, "1"))))
+		vendor_module_blacklist = CONFIG_DEBLOAT_VENDOR_MODULES;
+	kfree(cmdline);
+	return 0;
+}
+early_initcall(init_vendor_module_blacklist);
+#endif
+
+static char *module_blacklist;
+
+static bool blacklisted(const char *module_name)
+{
+	return module_in_list(module_blacklist, module_name) ||
+	       module_in_list(vendor_module_blacklist, module_name);
 }
 core_param(module_blacklist, module_blacklist, charp, 0400);
 

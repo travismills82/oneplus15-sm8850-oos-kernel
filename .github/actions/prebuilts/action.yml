@@ -1,0 +1,34 @@
+name: Prepare OnePlus 15 prebuilts
+description: Restore the exact manifest toolchains or fetch them from their pinned Git commits.
+runs:
+  using: composite
+  steps:
+    - name: Make room for toolchains and build outputs
+      if: runner.environment == 'github-hosted'
+      shell: bash
+      run: |
+        sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+        df -h .
+
+    - name: Restore toolchains
+      id: cache
+      uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+      with:
+        path: kernel_platform/prebuilts
+        key: oneplus15-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('oneplus_15.xml', '.github/actions/prebuilts/sync.py') }}
+
+    - name: Prepare projects and manifest links
+      shell: bash
+      env:
+        GIT_TERMINAL_PROMPT: '0'
+      run: |
+        python3 "$GITHUB_ACTION_PATH/sync.py" ${{ steps.cache.outputs.cache-hit == 'true' && '--links-only' || '' }}
+        test -x kernel_platform/prebuilts/build-tools/linux_musl-x86/bin/py3-cmd
+        test -x kernel_platform/prebuilts/kernel-build-tools/bazel/linux-x86_64/bazel
+
+    - name: Save toolchains before building
+      if: steps.cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
+      with:
+        path: kernel_platform/prebuilts
+        key: ${{ steps.cache.outputs.cache-primary-key }}

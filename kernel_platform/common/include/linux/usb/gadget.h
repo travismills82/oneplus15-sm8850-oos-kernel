@@ -29,6 +29,7 @@
 
 #define UDC_TRACE_STR_MAX	512
 
+struct notifier_block;
 struct usb_ep;
 
 /**
@@ -956,6 +957,12 @@ static inline void usb_gadget_unmap_request(struct usb_gadget *gadget,
 
 extern void usb_gadget_set_state(struct usb_gadget *gadget,
 		enum usb_device_state state);
+
+/*
+ * Fired from usb_gadget_set_state() with the new state as the event value.
+ * Atomic context: schedule work, do not sleep.
+ */
+extern int usb_gadget_register_state_notifier(struct notifier_block *nb);
 
 /*-------------------------------------------------------------------------*/
 

@@ -43,6 +43,7 @@
 #include <linux/sched/task.h>
 #include <linux/idr.h>
 #include <linux/pidfs.h>
+#include <linux/module.h>
 #include <net/sock.h>
 #include <uapi/linux/pidfd.h>
 
@@ -432,7 +433,28 @@ struct task_struct *find_task_by_pid_ns(pid_t nr, struct pid_namespace *ns)
 
 struct task_struct *find_task_by_vpid(pid_t vnr)
 {
-	return find_task_by_pid_ns(vnr, task_active_pid_ns(current));
+	struct task_struct *task = find_task_by_pid_ns(vnr, task_active_pid_ns(current));
+
+#ifdef CONFIG_MODULES
+	/* Stock MIDAS reads comm even after the sampled task has exited.
+	 * Keep the fallback private to that caller and independent of init_task.
+	 */
+	if (unlikely(!task)) {
+		static struct task_struct midas_sentinel = {
+			.comm = "ghost-task",
+			.pid = -1,
+			.tgid = -1,
+		};
+		struct module *mod;
+
+		preempt_disable();
+		mod = __module_address(_RET_IP_);
+		if (mod && !strcmp(mod->name, "oplus_bsp_midas"))
+			task = &midas_sentinel;
+		preempt_enable();
+	}
+#endif
+	return task;
 }
 EXPORT_SYMBOL_GPL(find_task_by_vpid);
 

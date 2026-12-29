@@ -8,3 +8,4 @@
 
 # Upstream binary toolchains; retrieve these from the original manifest.
 /kernel_platform/prebuilts/
+/kernel_platform/build/prebuilts/

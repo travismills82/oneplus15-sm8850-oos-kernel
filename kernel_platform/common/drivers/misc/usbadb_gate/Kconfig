@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: GPL-2.0-only
+config USBADB_GATE
+	bool "publish whether a non-dumb USB host is attached"
+	depends on USB_GADGET=y
+	help
+	  Publish USB host configuration changes through /dev/usbadb_gate.
+	  Wait three seconds for re-enumeration to settle. Status and enable
+	  controls are under /sys/kernel/usbadb_gate. A userspace reader
+	  is needed to act on these events.
+
+config USBADB_GATE_UDC_STATE
+	string "Gadget state node"
+	depends on USBADB_GATE
+	default "/sys/class/udc/a600000.dwc3/state"
+	help
+	  sysfs node whose content says whether a host configured us.
+	  "configured" means a PC; anything else ("not attached", "attached",
+	  "powered", "suspend") means no usable data link, so adb stays off.
+
+	  Find yours with:
+	    for d in /sys/class/udc/*; do echo -n "$d: "; cat "$d/state"; done
+
+	  Qualcomm SoCs are usually a600000.dwc3, MediaTek 11200000.usb.

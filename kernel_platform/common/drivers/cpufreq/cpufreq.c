@@ -35,6 +35,18 @@
 
 static LIST_HEAD(cpufreq_policy_list);
 
+/* Index by a stable member of the policy, including when CPUs are offline.
+ * The policy rwsem serializes attribute writes and limit updates.
+ */
+static unsigned int min_freq_limit[NR_CPUS] = {
+	[0 ... NR_CPUS - 1] = INT_MAX,
+};
+
+static unsigned int *policy_min_limit(struct cpufreq_policy *policy)
+{
+	return &min_freq_limit[cpumask_first(policy->related_cpus)];
+}
+
 /* Macros to iterate over CPU policies */
 #define for_each_suitable_policy(__policy, __active)			 \
 	list_for_each_entry(__policy, &cpufreq_policy_list, policy_list) \
@@ -736,6 +748,13 @@ static ssize_t show_cpuinfo_max_freq(struct cpufreq_policy *policy, char *buf)
 	return sprintf(buf, "%u\n", max_freq);
 }
 
+static ssize_t show_scaling_min_freq_limit(struct cpufreq_policy *policy, char *buf)
+{
+	unsigned int val = *policy_min_limit(policy);
+
+	return sysfs_emit(buf, "%u\n", val);
+}
+
 show_one(cpuinfo_min_freq, cpuinfo.min_freq);
 show_one(cpuinfo_transition_latency, cpuinfo.transition_latency);
 show_one(scaling_min_freq, min);
@@ -777,6 +796,19 @@ static ssize_t store_##file_name					\
 									\
 	ret = freq_qos_update_request(policy->object##_freq_req, val);\
 	return ret >= 0 ? count : ret;					\
+}
+
+static ssize_t store_scaling_min_freq_limit(struct cpufreq_policy *policy,
+					    const char *buf, size_t count)
+{
+	unsigned int val;
+
+	if (kstrtouint(buf, 10, &val))
+		return -EINVAL;
+
+	*policy_min_limit(policy) = val;
+	schedule_work(&policy->update);
+	return count;
 }
 
 store_one(scaling_min_freq, min);
@@ -833,6 +865,17 @@ static ssize_t store_scaling_governor(struct cpufreq_policy *policy,
 		ret = cpufreq_set_policy(policy, NULL, new_pol);
 	} else {
 		struct cpufreq_governor *new_gov;
+
+		/*
+		 * Wild: schedutil is the intended governor. Redirect any other
+		 * governor request (e.g. OPLUS "uag"/"walt" chosen by vendor
+		 * code at boot) to schedutil, while still allowing
+		 * performance/powersave switches (PowerHAL power modes).
+		 */
+		if (strcmp(str_governor, "schedutil") &&
+		    strcmp(str_governor, "performance") &&
+		    strcmp(str_governor, "powersave"))
+			strscpy(str_governor, "schedutil");
 
 		new_gov = cpufreq_parse_governor(str_governor);
 		if (!new_gov)
@@ -968,6 +1011,7 @@ cpufreq_freq_attr_ro(bios_limit);
 cpufreq_freq_attr_ro(related_cpus);
 cpufreq_freq_attr_ro(affected_cpus);
 cpufreq_freq_attr_rw(scaling_min_freq);
+cpufreq_freq_attr_rw(scaling_min_freq_limit);
 cpufreq_freq_attr_rw(scaling_max_freq);
 cpufreq_freq_attr_rw(scaling_governor);
 cpufreq_freq_attr_rw(scaling_setspeed);
@@ -977,6 +1021,7 @@ static struct attribute *cpufreq_attrs[] = {
 	&cpuinfo_max_freq.attr,
 	&cpuinfo_transition_latency.attr,
 	&scaling_min_freq.attr,
+	&scaling_min_freq_limit.attr,
 	&scaling_max_freq.attr,
 	&affected_cpus.attr,
 	&related_cpus.attr,
@@ -2660,6 +2705,8 @@ static int cpufreq_set_policy(struct cpufreq_policy *policy,
 	 */
 	new_data.min = freq_qos_read_value(&policy->constraints, FREQ_QOS_MIN);
 	new_data.max = freq_qos_read_value(&policy->constraints, FREQ_QOS_MAX);
+
+	new_data.min = min(new_data.min, *policy_min_limit(policy));
 
 	pr_debug("setting new policy for CPU %u: %u - %u kHz\n",
 		 new_data.cpu, new_data.min, new_data.max);

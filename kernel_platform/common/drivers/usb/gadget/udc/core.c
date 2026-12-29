@@ -1139,6 +1139,18 @@ static void usb_gadget_state_work(struct work_struct *work)
 		sysfs_notify(&udc->dev.kobj, NULL, "state");
 }
 
+/*
+ * Atomic notifier chain: usb_gadget_set_state() is reachable from interrupt
+ * and UDC completion context, so callbacks must not sleep.  They get the
+ * state that was just set as the event value.
+ */
+static ATOMIC_NOTIFIER_HEAD(usb_gadget_state_notifier);
+
+int usb_gadget_register_state_notifier(struct notifier_block *nb)
+{
+	return atomic_notifier_chain_register(&usb_gadget_state_notifier, nb);
+}
+
 void usb_gadget_set_state(struct usb_gadget *gadget,
 		enum usb_device_state state)
 {
@@ -1151,6 +1163,7 @@ void usb_gadget_set_state(struct usb_gadget *gadget,
 	if (udc && !udc->teardown)
 		schedule_work(&gadget->work);
 	spin_unlock_irqrestore(&android_udc_state_lock, flags);
+	atomic_notifier_call_chain(&usb_gadget_state_notifier, state, gadget);
 	trace_usb_gadget_set_state(gadget, 0);
 }
 EXPORT_SYMBOL_GPL(usb_gadget_set_state);

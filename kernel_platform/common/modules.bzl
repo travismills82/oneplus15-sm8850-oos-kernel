@@ -52,7 +52,6 @@ _COMMON_GKI_MODULES_LIST = [
     "drivers/virtio/virtio_pci.ko",
     "drivers/virtio/virtio_pci_legacy_dev.ko",
     "drivers/virtio/virtio_pci_modern_dev.ko",
-    "fs/netfs/netfs.ko",
     "kernel/kheaders.ko",
     "lib/crypto/libarc4.ko",
     "mm/zsmalloc.ko",
@@ -93,6 +92,7 @@ COMMON_GKI_MODULES_LIST = _COMMON_GKI_MODULES_LIST
 _ARM_GKI_MODULES_LIST = [
     # keep sorted
     "drivers/ptp/ptp_kvm.ko",
+    "fs/netfs/netfs.ko",
     "fs/pstore/pstore_blk.ko",
     "fs/pstore/pstore_zone.ko",
     "sound/pci/hda/snd-hda-codec-hdmi.ko",
@@ -120,12 +120,14 @@ _ARM64_GKI_MODULES_LIST = [
 _X86_GKI_MODULES_LIST = [
     # keep sorted
     "drivers/ptp/ptp_kvm.ko",
+    "fs/netfs/netfs.ko",
 ]
 
 _X86_64_GKI_MODULES_LIST = [
     # keep sorted
     "drivers/android/binder/rust_binder.ko",
     "drivers/ptp/ptp_kvm.ko",
+    "fs/netfs/netfs.ko",
 ]
 
 # buildifier: disable=unnamed-macro
@@ -225,5 +227,5 @@ _COMMON_UNPROTECTED_MODULES_LIST = [
 def get_gki_protected_modules_list(arch = None):
     all_gki_modules = get_gki_modules_list(arch) + get_kunit_modules_list(arch)
     unprotected_modules = _COMMON_UNPROTECTED_MODULES_LIST
-    protected_modules = [mod for mod in all_gki_modules if mod not in unprotected_modules]
+    protected_modules = []
     return sorted(protected_modules)
