@@ -4822,14 +4822,13 @@ static int dwc3_err_recovery_init(struct dwc3 *dwc)
 	return 0;
 }
 
-static void dwc3_err_recovery_exit(struct dwc3 *dwc)
+static void dwc3_err_recovery_free(struct dwc3 *dwc)
 {
 	struct dwc3_err_recovery *recovery = dwc->err_recovery;
 
 	if (!recovery)
 		return;
 
-	cancel_work_sync(&recovery->work);
 	mutex_destroy(&recovery->connect_mutex);
 	dwc->err_recovery = NULL;
 	kfree(recovery);
@@ -4951,12 +4950,14 @@ int dwc3_gadget_init(struct dwc3 *dwc)
 	return 0;
 
 err5:
+  /* usb_add_gadget() may have bound a driver before failing. */
+	cancel_work_sync(&dwc->err_recovery->work);
 	dwc3_gadget_free_endpoints(dwc);
 err4:
 	usb_put_gadget(dwc->gadget);
 	dwc->gadget = NULL;
 err_recovery:
-	dwc3_err_recovery_exit(dwc);
+	dwc3_err_recovery_free(dwc);
 err3:
 	dma_free_coherent(dwc->sysdev, DWC3_BOUNCE_SIZE, dwc->bounce,
 			dwc->bounce_addr);
@@ -4979,7 +4980,12 @@ void dwc3_gadget_exit(struct dwc3 *dwc)
 	if (!dwc->gadget)
 		return;
 
-	dwc3_err_recovery_exit(dwc);
+	/*
+	 * Stop recovery and prevent the gadget IRQ from queuing it again.
+	 * usb_del_gadget() can call dwc3_gadget_pullup() during unbind,
+	 * so keep connect_mutex alive until the gadget is unregistered.
+	 */
+	disable_work_sync(&dwc->err_recovery->work);
 	dwc3_enable_susphy(dwc, true);
 	usb_del_gadget(dwc->gadget);
 	dwc3_gadget_free_endpoints(dwc);
