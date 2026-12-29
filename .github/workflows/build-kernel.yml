@@ -1,4 +1,5 @@
 name: Build OnePlus 15 kernel
+run-name: OnePlus 15 • ${{ inputs.stock_cgroup_layout && 'Stock cgroup layout' || 'LXC with v1 devices' }} • ${{ github.ref_name }}
 
 on:
   workflow_dispatch:
