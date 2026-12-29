@@ -79,6 +79,34 @@ A cache miss fetches the pinned commits directly from AOSP and CodeLinaro.
   branch's `//common:kernel_aarch64` with Kleaf's default DDK headers.
   This GKI build does not require the external Oplus device tree or
   produce vendor modules. The workflow publishes `Image`,
-  `Image.gz`, `Image.lz4`, `System.map`, `Module.symvers` and `SHA256SUMS`
+  `Image.gz`, `Image.lz4`, `System.map`, `Module.symvers`, `kernel.config` and `SHA256SUMS`
   for 14 days. These are raw build outputs. Creating a flashable `boot.img`
   requires a matching firmware container and separate device validation.
+
+### LXC and vendor modules
+
+Choose the cgroup layout in **Build OnePlus 15 kernel** before starting a run.
+The workflow extracts `kernel.config` from the built `Image` and checks the
+selected controller and core filesystem options.
+
+| `stock_cgroup_layout` | Artifact label | Use |
+| --- | --- | --- |
+| Unchecked (default) | `lxc` | Full ARM64 defconfig with the cgroup v1 devices controller. Requires matching vendor modules. |
+| Checked | `stock-cgroup` | Original controller layout for stock OnePlus modules. Keeps cgroup v2 device filtering via BPF. |
+
+**Use the checked option with stock vendor modules.** Adding the devices
+controller changes kernel structure layouts and symbol versions. Stock
+drivers can fail to load during boot. Neither build replaces vendor modules.
+
+Both variants include checkpoint/restore, file handles, socket diagnostics,
+the xtables CHECKSUM target, NTFS3, CIFS/SMB client, ksmbd, NFS and NFSD.
+The filesystem options include ACLs, NTFS3 LZX/XPRESS, SMB compression,
+Kerberos, FS-Cache, NFSv4.2 and pNFS. Prefer SMB3 and NFSv4 for new shares.
+Legacy CIFS and NFSv2 support is compiled in. Running a server still requires
+userspace setup with ksmbd-tools or nfs-utils.
+
+On Linux 6.12, verify `NF_NAT`, `IP_NF_NAT` and `IP6_NF_NAT` in
+`kernel.config`. Older `lxc-checkconfig` versions may still look for the
+retired `NF_NAT_IPV4` and `NF_NAT_IPV6` names. A named systemd v1 hierarchy
+is a runtime mount. The `newuidmap` and `newgidmap` helpers come from the host
+userspace (the `uidmap` package on Debian and Ubuntu).

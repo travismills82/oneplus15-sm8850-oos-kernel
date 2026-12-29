@@ -2,6 +2,11 @@ name: Build OnePlus 15 kernel
 
 on:
   workflow_dispatch:
+    inputs:
+      stock_cgroup_layout:
+        description: "Use stock cgroup layout for OnePlus vendor modules (disables cgroup v1 devices)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -14,6 +19,17 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
+
+      - name: Select cgroup layout
+        working-directory: kernel_platform/common
+        env:
+          STOCK_LAYOUT: ${{ inputs.stock_cgroup_layout }}
+        run: |
+          if [[ "$STOCK_LAYOUT" == true ]]; then
+            scripts/config --file arch/arm64/configs/gki_defconfig --undefine CGROUP_DEVICE
+          else
+            echo "::warning::The v1 devices controller changes kernel symbol versions. Use matching vendor modules."
+          fi
 
       - uses: ./.github/actions/prebuilts
 
@@ -39,6 +55,8 @@ jobs:
             --show_progress_rate_limit=15 //common:kernel_aarch64
 
       - name: Collect kernel images and checksums
+        env:
+          STOCK_LAYOUT: ${{ inputs.stock_cgroup_layout }}
         run: |
           out=kernel_platform/bazel-bin/common/kernel_aarch64
           mkdir dist
@@ -46,12 +64,26 @@ jobs:
             test -s "$out/$file"
             cp "$out/$file" dist/
           done
+          kernel_platform/common/scripts/extract-ikconfig dist/Image > dist/kernel.config
+          for option in CHECKPOINT_RESTORE FHANDLE UNIX_DIAG PACKET_DIAG NETLINK_DIAG \
+                        NETFILTER_XT_TARGET_CHECKSUM NF_NAT IP_NF_NAT IP6_NF_NAT \
+                        NTFS3_FS CIFS SMB_SERVER NFS_FS NFSD NETFS_SUPPORT CGROUP_BPF; do
+            grep -qx "CONFIG_${option}=y" dist/kernel.config || {
+              echo "::error::CONFIG_${option} is missing from the kernel image"
+              exit 1
+            }
+          done
+          if [[ "$STOCK_LAYOUT" == true ]]; then
+            grep -qx '# CONFIG_CGROUP_DEVICE is not set' dist/kernel.config
+          else
+            grep -qx 'CONFIG_CGROUP_DEVICE=y' dist/kernel.config
+          fi
           cd dist
           sha256sum * > SHA256SUMS
 
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
-          name: oneplus15-kernel-${{ github.sha }}
+          name: oneplus15-kernel-${{ inputs.stock_cgroup_layout && 'stock-cgroup' || 'lxc' }}-${{ github.sha }}
           path: dist/
           if-no-files-found: error
           retention-days: 14
